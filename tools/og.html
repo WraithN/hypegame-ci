@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>og card</title>
+<style>
+  @font-face{
+    font-family:'Baloo 2';
+    src:url('../site/assets/fonts/baloo-2-latin.woff2') format('woff2');
+    font-weight:600 800;
+    font-display:block;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:#cfd9f5}
+  #og{
+    position:relative;
+    width:1200px;height:630px;
+    overflow:hidden;
+    font-family:'Baloo 2',system-ui,sans-serif;
+    background:#cfd9f5;
+    color:#123a63;
+  }
+  #og .sky{
+    position:absolute;inset:0;
+    background:url('../site/assets/sky.webp') center 30% / cover no-repeat;
+  }
+  #og .wash{
+    position:absolute;inset:0;
+    background:linear-gradient(100deg,rgba(236,242,255,.94) 0%,rgba(236,242,255,.8) 40%,rgba(236,242,255,.34) 66%,rgba(236,242,255,0) 88%);
+  }
+  #og .pad{
+    position:absolute;
+    right:16px;bottom:14px;
+    width:492px;
+    transform:rotate(-3deg);
+    filter:drop-shadow(0 22px 34px rgba(46,92,150,.3));
+  }
+  #og .content{
+    position:absolute;left:64px;top:82px;
+    width:660px;
+  }
+  #og .brand{
+    display:flex;align-items:center;gap:12px;
+    font-size:22px;font-weight:800;letter-spacing:.02em;
+    color:#fff;
+    -webkit-text-stroke:1.4px #245c99;
+    paint-order:stroke fill;
+    text-shadow:0 3px 0 #2c69a8,0 6px 10px rgba(30,76,130,.28);
+  }
+  #og .brand svg{width:22px;height:22px;stroke:#fff;fill:#fff;-webkit-text-stroke:0;filter:drop-shadow(0 2px 2px rgba(30,76,130,.4))}
+  #og h1{
+    margin:22px 0 0;
+    font-size:76px;line-height:.98;font-weight:800;letter-spacing:-.02em;
+    color:#123a63;
+  }
+  #og h1 span{color:#245c99}
+  #og p{
+    margin:20px 0 0;
+    font-family:-apple-system,'Segoe UI',system-ui,sans-serif;
+    font-size:25px;line-height:1.38;font-weight:600;color:#36597c;
+    max-width:540px;
+  }
+  #og .url{
+    margin-top:34px;
+    display:inline-flex;align-items:center;gap:10px;
+    font-size:26px;font-weight:800;color:#245c99;
+  }
+  #og .url i{
+    display:block;width:26px;height:6px;border-radius:99px;
+    background:linear-gradient(180deg,#a8ff63,#4ce02a);
+    box-shadow:0 2px 0 #2ba50f;
+    font-style:normal;
+  }
+  #og .rule{
+    position:absolute;left:64px;bottom:64px;
+    height:3px;width:120px;border-radius:99px;background:rgba(36,92,153,.25);
+  }
+</style>
+</head>
+<body>
+<div id="og">
+  <div class="sky"></div>
+  <div class="wash"></div>
+  <img class="pad" src="../site/assets/pad.webp" alt="">
+  <div class="content">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 19 12 8 19Z"/></svg>
+      PLAY HYPE GAMES
+    </div>
+    <h1>Free puzzle<br>games, <span>one new<br>board a day.</span></h1>
+    <p>Nonogram, picross, mahjong and logic boards. No download, no account.</p>
+    <div class="url"><i></i>playhypegames.com</div>
+  </div>
+  <div class="rule"></div>
+</div>
+</body>
+</html>

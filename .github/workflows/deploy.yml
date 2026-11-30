@@ -1,0 +1,235 @@
+name: deploy
+
+# Production releases for https://www.playhypegames.com
+#
+# The game source repository does not deploy anything. Render's auto-deploy is
+# off, and this workflow owns the release:
+#
+#   checkout source (read-only) -> syntax check -> boot and smoke test -> Render deploy hook
+#
+# Triggers:
+#   - workflow_dispatch: release on demand (dry_run stops before the hook)
+#   - schedule: every 20 minutes, releases only when main moved since the last
+#     recorded deploy, so a push still ships without the source repo publishing.
+#
+# Required secret:
+#   RENDER_DEPLOY_HOOK_URL  Render dashboard -> service -> Settings -> Deploy Hook
+# Optional repository variable:
+#   SOURCE_REPO             defaults to WraithN/play-hype-games
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch or tag of the game repository to release"
+        required: false
+        default: main
+        type: string
+      dry_run:
+        description: "Run the checks but stop before triggering Render"
+        required: false
+        default: false
+        type: boolean
+  schedule:
+    - cron: "*/20 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  SOURCE_REPO: ${{ vars.SOURCE_REPO || 'WraithN/play-hype-games' }}
+  REF_NAME: ${{ inputs.ref || 'main' }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Resolve the source commit
+        id: source
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+
+          SHA=$(git ls-remote "https://github.com/${SOURCE_REPO}.git" "refs/heads/${REF_NAME}" | awk '{print $1}')
+          if [ -z "$SHA" ]; then
+            echo "::error::cannot resolve ${SOURCE_REPO} ${REF_NAME}"
+            exit 1
+          fi
+
+          LAST=""
+          if [ -f state/deployed.json ]; then
+            LAST=$(node -e "console.log(require('./state/deployed.json').sha || '')")
+          fi
+
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "last=$LAST" >> "$GITHUB_OUTPUT"
+          echo "Resolved ${SOURCE_REPO}@${REF_NAME} -> ${SHA}"
+          echo "Last recorded deploy: ${LAST:-none}"
+
+          # The scheduled run only releases new commits. Manual runs always deploy.
+          if [ "$EVENT" = "schedule" ] && [ "$SHA" = "$LAST" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "No new commit since the last deploy."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the deploy hook is configured
+        id: hook
+        if: steps.source.outputs.skip != 'true'
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ -n "$HOOK" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "::error::RENDER_DEPLOY_HOOK_URL is not set. Add it in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          echo "::warning::RENDER_DEPLOY_HOOK_URL is not set, scheduled release skipped."
+
+      - name: Checkout the game source (read-only)
+        if: steps.source.outputs.skip != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOURCE_REPO }}
+          ref: ${{ steps.source.outputs.sha }}
+          path: src
+          persist-credentials: false
+
+      - name: Syntax check
+        if: steps.source.outputs.skip != 'true'
+        working-directory: src
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r -d '' file; do
+            node --check "$file"
+            count=$((count + 1))
+          done < <(find . -name '*.js' -not -path './node_modules/*' -print0)
+          echo "Checked ${count} JavaScript file(s)."
+
+      - name: Boot and smoke test
+        if: steps.source.outputs.skip != 'true'
+        working-directory: src
+        env:
+          PORT: "4466"
+          ADMIN_USERNAME: ci
+          ADMIN_PASSWORD: ci-not-a-real-password
+        run: |
+          set -euo pipefail
+
+          node server.js > /tmp/app.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true' EXIT
+
+          ready=0
+          for _ in $(seq 1 45); do
+            if curl -fsS -o /dev/null "http://127.0.0.1:${PORT}/"; then ready=1; break; fi
+            if ! kill -0 "$APP_PID" 2>/dev/null; then
+              echo "::error::server exited before it answered"
+              cat /tmp/app.log
+              exit 1
+            fi
+            sleep 1
+          done
+
+          if [ "$ready" != "1" ]; then
+            echo "::error::server never answered on port ${PORT}"
+            cat /tmp/app.log
+            exit 1
+          fi
+
+          failed=0
+          for path in / /daily-puzzle /nonogram /nonogram/solver /rarepop/daily /category/puzzle-games /sitemap.xml /robots.txt; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}${path}")
+            echo "${path} -> ${code}"
+            [ "$code" = "200" ] || failed=1
+          done
+
+          if [ "$failed" != "0" ]; then
+            echo "::error::smoke test failed"
+            cat /tmp/app.log
+            exit 1
+          fi
+
+      - name: Trigger the Render deploy
+        id: release
+        if: steps.source.outputs.skip != 'true' && steps.hook.outputs.skip != 'true' && inputs.dry_run != true
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          set -euo pipefail
+          code=$(curl -sS -o /tmp/hook.out -w '%{http_code}' -X POST "$HOOK")
+          echo "Render deploy hook -> HTTP ${code}"
+          head -c 400 /tmp/hook.out || true
+          echo
+          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+            echo "::error::deploy hook rejected the request (HTTP ${code})"
+            exit 1
+          fi
+
+      - name: Record the deployed commit
+        if: steps.release.outcome == 'success'
+        env:
+          SHA: ${{ steps.source.outputs.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p state
+          node -e '
+            const fs = require("fs");
+            fs.writeFileSync("state/deployed.json", JSON.stringify({
+              repository: process.env.SOURCE_REPO,
+              ref: process.env.REF_NAME,
+              sha: process.env.SHA,
+              deployed_at: new Date().toISOString(),
+              run: process.env.RUN_URL
+            }, null, 2) + "\n");
+          '
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/deployed.json
+          if git diff --cached --quiet; then
+            echo "State already up to date."
+            exit 0
+          fi
+          git commit -m "chore(state): record release ${SHA:0:8}"
+          git pull --rebase --autostash origin main
+          git push
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Release"
+            echo ""
+            echo "| field | value |"
+            echo "| --- | --- |"
+            echo "| source | \`${SOURCE_REPO}@${REF_NAME}\` |"
+            echo "| commit | \`${{ steps.source.outputs.sha }}\` |"
+            echo "| previous | \`${{ steps.source.outputs.last }}\` |"
+            echo "| dry run | \`${{ inputs.dry_run || 'false' }}\` |"
+            echo "| deploy hook | \`${{ steps.release.outcome }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"

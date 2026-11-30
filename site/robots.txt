@@ -1,0 +1,4 @@
+# Intro page for the game site at https://www.playhypegames.com/
+# The page itself carries a noindex tag: the game site is the canonical one.
+User-agent: *
+Disallow:
