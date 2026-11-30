@@ -90,7 +90,7 @@ jobs:
 
       - name: Check the deploy hook is configured
         id: hook
-        if: steps.source.outputs.skip != 'true'
+        if: steps.source.outputs.skip != 'true' && inputs.dry_run != true
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
           EVENT: ${{ github.event_name }}
