@@ -8,9 +8,10 @@
 #   checkout source (read-only) -> syntax check -> boot and smoke test -> Render deploy hook
 #
 # Triggers:
-#   - workflow_dispatch: release on demand (dry_run stops before the hook)
+#   - workflow_dispatch: release on demand. This is the real path.
 #   - schedule: every 20 minutes, releases only when main moved since the last
-#     recorded deploy, so a push still ships without the source repo publishing.
+#     recorded deploy. Kept for the day GitHub's scheduler starts running crons
+#     for this repository; it has never fired yet (see README).
 #
 # Required secret:
 #   RENDER_DEPLOY_HOOK_URL  Render dashboard -> service -> Settings -> Deploy Hook

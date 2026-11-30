@@ -46,10 +46,8 @@ at `https://www.playhypegames.com/`.
 
 ### Release (`deploy.yml`)
 
-`workflow_dispatch` releases on demand. A scheduled run every 20 minutes
-releases only when the game repository's `main` moved since
-`state/deployed.json` was last written, so a push still ships without the source
-repository publishing anything.
+`workflow_dispatch` releases on demand — this is the primary path, because
+GitHub's scheduler has never fired for this repository (see the note below).
 
 Each run:
 
@@ -64,6 +62,35 @@ Each run:
 
 A failed check means no deploy. The deploy hook is never called before the smoke
 test passes.
+
+Release the current `main` of the game repository:
+
+```sh
+gh workflow run deploy.yml -R WraithN/hypegame-ci
+```
+
+Check what is live:
+
+```sh
+gh run list --workflow=deploy.yml -R WraithN/hypegame-ci --limit 3
+```
+
+`state/deployed.json` in this repository always names the commit Render is
+building, plus the run that released it.
+
+#### About the schedule
+
+`deploy.yml` also declares `schedule: */20 * * * *`, which would release
+automatically whenever the source `main` moved. It is kept, but it has never
+fired: the workflow is `active` on the default branch, Actions are enabled, and
+a dedicated `*/5` probe workflow over several hours produced zero scheduled
+runs. GitHub's scheduler appears not to be running crons for this repository.
+
+Treat the schedule as a bonus, not as the release mechanism. If it ever starts
+working, it will only add automatic releases; nothing else changes.
+
+To make releases automatic today, the source repository has to notify this one,
+which needs a token there. See "Optional: push-to-release" below.
 
 ## Configuration
 
@@ -93,7 +120,49 @@ never deploys straight from the game repository. Two things must be true:
 - auto-deploy stays disabled on the service, including for the branch.
 
 Releases then go: commit to `play-hype-games` → this repository's checks pass →
-deploy hook → Render builds.
+deploy hook → Render builds. The service is verified as `autoDeploy: no`,
+`autoDeployTrigger: off`; a push to the source repository no longer deploys
+anything on its own.
+
+## Optional: push-to-release
+
+Automatic releases need one token, because a repository can only dispatch to
+another repository with a credential that can write to it.
+
+1. Create a fine-grained personal access token:
+   https://github.com/settings/personal-access-tokens/new
+   - Resource owner: yourself
+   - Repository access: **only** `WraithN/hypegame-ci`
+   - Permissions: **Contents → Read and write** (that is what
+     `repository_dispatch` needs)
+   - Expiry: whatever you are comfortable rotating
+2. Store it in the **game** repository as the secret `CI_DISPATCH_TOKEN`:
+   https://github.com/WraithN/play-hype-games/settings/secrets/actions/new
+3. Add a small workflow to `play-hype-games`:
+
+```yaml
+name: notify-ci
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -fsS -X POST \
+            -H "Authorization: Bearer ${{ secrets.CI_DISPATCH_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/WraithN/hypegame-ci/dispatches \
+            -d '{"event_type":"release"}'
+```
+
+4. Add `repository_dispatch: types: [release]` to `deploy.yml`'s `on:` block.
+
+The game repository still cannot deploy anything: it may only ask this
+repository to run, and the checks below decide whether the hook fires.
 
 ## Local preview
 
