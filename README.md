@@ -124,45 +124,41 @@ deploy hook → Render builds. The service is verified as `autoDeploy: no`,
 `autoDeployTrigger: off`; a push to the source repository no longer deploys
 anything on its own.
 
-## Optional: push-to-release
+## Push-to-release (enabled)
 
-Automatic releases need one token, because a repository can only dispatch to
-another repository with a credential that can write to it.
+A push to `main` in `WraithN/play-hype-games` now reaches production without
+Render watching that repository:
 
-1. Create a fine-grained personal access token:
-   https://github.com/settings/personal-access-tokens/new
-   - Resource owner: yourself
-   - Repository access: **only** `WraithN/hypegame-ci`
-   - Permissions: **Contents → Read and write** (that is what
-     `repository_dispatch` needs)
-   - Expiry: whatever you are comfortable rotating
-2. Store it in the **game** repository as the secret `CI_DISPATCH_TOKEN`:
-   https://github.com/WraithN/play-hype-games/settings/secrets/actions/new
-3. Add a small workflow to `play-hype-games`:
+1. `play-hype-games/.github/workflows/notify-ci.yml` reads `CI_DISPATCH_TOKEN`
+   and POSTs a `repository_dispatch` (`event_type: release`) carrying the pushed
+   commit sha.
+2. `deploy.yml` runs on `repository_dispatch`, checks out **that sha** read-only,
+   runs the syntax check and the boot smoke test, then calls the deploy hook.
 
-```yaml
-name: notify-ci
-on:
-  push:
-    branches: [main]
-permissions:
-  contents: read
-jobs:
-  dispatch:
-    runs-on: ubuntu-latest
-    steps:
-      - run: |
-          curl -fsS -X POST \
-            -H "Authorization: Bearer ${{ secrets.CI_DISPATCH_TOKEN }}" \
-            -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/WraithN/hypegame-ci/dispatches \
-            -d '{"event_type":"release"}'
+The game repository cannot deploy anything by itself: it may only ask this
+repository to run, and the checks decide whether the hook fires.
+
+Required secret in **`play-hype-games`** (not here):
+
+| name | value |
+| --- | --- |
+| `CI_DISPATCH_TOKEN` | fine-grained personal access token, `WraithN/hypegame-ci` only, Contents: read and write |
+
+### Rotating the dispatch token
+
+The token can be revoked at any time; only the release chain pauses until the
+secret is replaced.
+
+1. https://github.com/settings/personal-access-tokens — delete the old token.
+2. Create a new fine-grained token with the same scope (`hypegame-ci`, Contents:
+   read and write) and **set an expiry**.
+3. Replace the secret without pasting the value anywhere:
+
+```sh
+gh secret set CI_DISPATCH_TOKEN -R WraithN/play-hype-games
 ```
 
-4. Add `repository_dispatch: types: [release]` to `deploy.yml`'s `on:` block.
-
-The game repository still cannot deploy anything: it may only ask this
-repository to run, and the checks below decide whether the hook fires.
+4. Re-run the last release to confirm: `gh workflow run deploy.yml -R WraithN/hypegame-ci`.
 
 ## Local preview
 
