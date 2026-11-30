@@ -8,7 +8,9 @@
 #   checkout source (read-only) -> syntax check -> boot and smoke test -> Render deploy hook
 #
 # Triggers:
-#   - workflow_dispatch: release on demand. This is the real path.
+#   - repository_dispatch (release): the game repository asks for a release after
+#     a push to main. It cannot deploy; only this run can.
+#   - workflow_dispatch: release on demand. This is the manual path.
 #   - schedule: every 20 minutes, releases only when main moved since the last
 #     recorded deploy. Kept for the day GitHub's scheduler starts running crons
 #     for this repository; it has never fired yet (see README).
@@ -31,6 +33,10 @@ on:
         required: false
         default: false
         type: boolean
+  # The game repository pushes here after a commit on main. It can only ask for a
+  # run; this workflow still decides whether the deploy hook fires.
+  repository_dispatch:
+    types: [release]
   schedule:
     - cron: "*/20 * * * *"
 
@@ -44,6 +50,7 @@ concurrency:
 env:
   SOURCE_REPO: ${{ vars.SOURCE_REPO || 'WraithN/play-hype-games' }}
   REF_NAME: ${{ inputs.ref || 'main' }}
+  DISPATCH_SHA: ${{ github.event.client_payload.sha }}
 
 jobs:
   deploy:
@@ -65,10 +72,15 @@ jobs:
         run: |
           set -euo pipefail
 
-          SHA=$(git ls-remote "https://github.com/${SOURCE_REPO}.git" "refs/heads/${REF_NAME}" | awk '{print $1}')
-          if [ -z "$SHA" ]; then
-            echo "::error::cannot resolve ${SOURCE_REPO} ${REF_NAME}"
-            exit 1
+          if [ -n "${DISPATCH_SHA:-}" ]; then
+            SHA="$DISPATCH_SHA"
+            echo "Dispatched release for ${SHA}"
+          else
+            SHA=$(git ls-remote "https://github.com/${SOURCE_REPO}.git" "refs/heads/${REF_NAME}" | awk '{print $1}')
+            if [ -z "$SHA" ]; then
+              echo "::error::cannot resolve ${SOURCE_REPO} ${REF_NAME}"
+              exit 1
+            fi
           fi
 
           LAST=""
@@ -81,8 +93,9 @@ jobs:
           echo "Resolved ${SOURCE_REPO}@${REF_NAME} -> ${SHA}"
           echo "Last recorded deploy: ${LAST:-none}"
 
-          # The scheduled run only releases new commits. Manual runs always deploy.
-          if [ "$EVENT" = "schedule" ] && [ "$SHA" = "$LAST" ]; then
+          # Automatic triggers (dispatch, schedule) only release new commits;
+          # a manual run always deploys, so a bad hook call can be retried.
+          if [ "$EVENT" != "workflow_dispatch" ] && [ "$SHA" = "$LAST" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "No new commit since the last deploy."
           else
