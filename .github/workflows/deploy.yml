@@ -1,4 +1,4 @@
-name: deploy
+﻿name: deploy
 
 # Production releases for https://www.playhypegames.com
 #
@@ -50,10 +50,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout this repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Use Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -109,7 +109,7 @@ jobs:
 
       - name: Checkout the game source (read-only)
         if: steps.source.outputs.skip != 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: ${{ env.SOURCE_REPO }}
           ref: ${{ steps.source.outputs.sha }}
