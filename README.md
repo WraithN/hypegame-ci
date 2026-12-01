@@ -99,6 +99,7 @@ Repository secret:
 | name | value |
 | --- | --- |
 | `RENDER_DEPLOY_HOOK_URL` | Render → service → Settings → Deploy Hook (keep it secret, it can deploy) |
+| `SOURCE_DEPLOY_KEY` | private half of a **read-only** deploy key on `play-hype-games` (the source repo is private, so the checkout cannot be anonymous) |
 
 Repository variable (optional):
 

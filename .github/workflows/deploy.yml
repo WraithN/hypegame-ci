@@ -50,7 +50,6 @@ concurrency:
 env:
   SOURCE_REPO: ${{ vars.SOURCE_REPO || 'WraithN/play-hype-games' }}
   REF_NAME: ${{ inputs.ref || 'main' }}
-  DISPATCH_SHA: ${{ github.event.client_payload.sha }}
 
 jobs:
   deploy:
@@ -65,6 +64,15 @@ jobs:
         with:
           node-version: 22
 
+      - name: Checkout the game source (read-only)
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ env.SOURCE_REPO }}
+          ref: ${{ github.event.client_payload.sha || inputs.ref || 'main' }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          path: src
+          persist-credentials: false
+
       - name: Resolve the source commit
         id: source
         env:
@@ -72,15 +80,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -n "${DISPATCH_SHA:-}" ]; then
-            SHA="$DISPATCH_SHA"
-            echo "Dispatched release for ${SHA}"
-          else
-            SHA=$(git ls-remote "https://github.com/${SOURCE_REPO}.git" "refs/heads/${REF_NAME}" | awk '{print $1}')
-            if [ -z "$SHA" ]; then
-              echo "::error::cannot resolve ${SOURCE_REPO} ${REF_NAME}"
-              exit 1
-            fi
+          SHA=$(git -C src rev-parse HEAD)
+          if [ -z "$SHA" ]; then
+            echo "::error::cannot resolve a commit for ${SOURCE_REPO}"
+            exit 1
           fi
 
           LAST=""
@@ -120,15 +123,6 @@ jobs:
             exit 1
           fi
           echo "::warning::RENDER_DEPLOY_HOOK_URL is not set, scheduled release skipped."
-
-      - name: Checkout the game source (read-only)
-        if: steps.source.outputs.skip != 'true'
-        uses: actions/checkout@v5
-        with:
-          repository: ${{ env.SOURCE_REPO }}
-          ref: ${{ steps.source.outputs.sha }}
-          path: src
-          persist-credentials: false
 
       - name: Syntax check
         if: steps.source.outputs.skip != 'true'
