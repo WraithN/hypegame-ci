@@ -40,9 +40,8 @@ Runs on pushes that touch `site/**`, and on demand. It runs
 `actions/deploy-pages` publish it. Nothing is built: the page is a single HTML
 file, one stylesheet and a handful of images.
 
-The page is deliberately **noindex**. It is a front door for people, not a
-second copy of the game site fighting it in search results. Its canonical points
-at `https://www.playhypegames.com/`.
+The page is indexed on its own with a self-canonical, so it is a front door for
+people that can also be found in search without being merged into the game site.
 
 ### Release (`deploy.yml`)
 
