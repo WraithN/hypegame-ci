@@ -1,7 +1,7 @@
 {
   "repository": "WraithN/play-hype-games",
   "ref": "main",
-  "sha": "fc67319a74b49095488132a085b171b6d79f32de",
-  "deployed_at": "2026-12-09T13:02:42.411Z",
-  "run": "https://github.com/WraithN/hypegame-ci/actions/runs/48307932170"
+  "sha": "bb3bd957e265b3603a82cdc32c319a222914620b",
+  "deployed_at": "2026-12-09T13:18:22.289Z",
+  "run": "https://github.com/WraithN/hypegame-ci/actions/runs/48310774652"
 }
